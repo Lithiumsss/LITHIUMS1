@@ -7,10 +7,10 @@ from selenium.webdriver.common.keys import Keys
 from webdriver_manager.firefox import GeckoDriverManager
 
 # =========================================================================
-# CONFIGURACIÓN DE LINKS (1, 2, 5 O LOS QUE NECESITES EN EL MISMO NAVEGADOR)
+# CONFIGURACIÓN DE LINKS (CADA LINK ABRE UN TAB LADO A LADO EN EL MISMO NAVEGADOR)
 # =========================================================================
 LINKS = [
-    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Phe9ifv5ot7erkqvm09n&balance=0&currency=PEN&userid=14579709&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Prvx99r1yx2qg3igdulk&balance=0&currency=PEN&userid=14579709&isMobile=false"
 ]
 LINKS = [link.strip() for link in LINKS if link and link.strip() and not link.strip().startswith("PEGA_AQUI_")]
 
@@ -21,7 +21,6 @@ HISTORIAL_FILE = os.path.join(BASE_DIR, "historial_enviados.json")
 COOLDOWN_FIJO = 5.0
 PAUSA_RECONEXION = 10.0
 PAUSA_RESTRINGIDO = 45.0
-PAUSA_CHAT_CERRADO = 3.0
 MAX_FALLOS_POR_TAB = 3
 MAX_HISTORIAL_GUARDADO = 25000
 
@@ -261,7 +260,6 @@ def cargar_estado():
     }
 
 def guardar_estado(estado):
-    estado["disparos_en_ciclo"] = len(estado.get("usados_en_ciclo", []))
     tmp_file = ESTADO_FILE + ".tmp"
     try:
         with open(tmp_file, "w", encoding="utf-8") as f:
@@ -350,7 +348,7 @@ def limpiar_especifico(pid):
 
 def iniciar():
     opt = Options()
-    opt.add_argument("-headless")
+    # MODO VISIBLE
     opt.set_preference("browser.cache.disk.enable", False)
     opt.set_preference("browser.cache.memory.enable", False)
     opt.set_preference("permissions.default.image", 2)
@@ -418,38 +416,23 @@ def escanear_estado_tab(dr, handle):
             pass
     return estado_detectado
 
-def elemento_chat_abierto(el):
-    try:
-        if not el.is_displayed() or not el.is_enabled():
-            return False
-        rect = el.rect
-        if not rect or rect.get("width", 0) <= 5 or rect.get("height", 0) <= 5:
-            return False
-        return True
-    except:
-        return False
-
 def buscar_campo_texto(dr):
     try:
-        cajas = dr.find_elements(By.TAG_NAME, "textarea")
-        if not cajas:
-            cajas = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
-        for caja in cajas:
-            if elemento_chat_abierto(caja):
-                return caja
+        caja = dr.find_elements(By.TAG_NAME, "textarea")
+        if not caja:
+            caja = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
+        if caja and caja[0].is_displayed() and caja[0].is_enabled():
+            return caja[0]
 
         iframes = dr.find_elements(By.TAG_NAME, "iframe")
         for frame in iframes:
             try:
-                if not elemento_chat_abierto(frame):
-                    continue
                 dr.switch_to.frame(frame)
-                sub_cajas = dr.find_elements(By.TAG_NAME, "textarea")
-                if not sub_cajas:
-                    sub_cajas = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
-                for caja in sub_cajas:
-                    if elemento_chat_abierto(caja):
-                        return caja
+                caja = dr.find_elements(By.TAG_NAME, "textarea")
+                if not caja:
+                    caja = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
+                if caja and caja[0].is_displayed() and caja[0].is_enabled():
+                    return caja[0]
                 sub_caja = buscar_campo_texto(dr)
                 if sub_caja:
                     return sub_caja
@@ -486,13 +469,10 @@ def esperar_carga_tab(dr, handle, tab_label):
     est_final = escanear_estado_tab(dr, handle)
     if est_final == "RESTRINGIDO":
         return "RESTRINGIDO"
-    if est_final == "RECONECTANDO":
-        return "RECONECTANDO"
-    dr.switch_to.default_content()
-    return "OK" if buscar_campo_texto(dr) else "CERRADO"
+    return "RECONECTANDO" if est_final == "RECONECTANDO" else "OK"
 
 def abrir_todos_los_tabs_lado_a_lado(dr):
-    print(f"⏳ [LITHIUMS1 HEADLESS] Abriendo {len(LINKS)} tabs lado a lado...", flush=True)
+    print(f"⏳ [PLAY1 5S LIMPIO] Abriendo {len(LINKS)} tabs lado a lado...", flush=True)
     tabs_info = []
     for i, url in enumerate(LINKS):
         tab_label = extraer_tag_link(url, i)
@@ -547,6 +527,10 @@ def leer_valor_campo(target):
     return ""
 
 def disparar_en_tab(dr, tab, msg):
+    """
+    Si el chat está abierto bien y sin fallas/reconexión/restricción, dispara directo.
+    Solo frena y NO gasta texto si hay restricción, reconexión o falla.
+    """
     if not isinstance(msg, str) or not msg.strip() or msg not in POOL_VALIDO:
         return False, "TEXTO_INVALIDO"
 
@@ -563,9 +547,8 @@ def disparar_en_tab(dr, tab, msg):
         dr.switch_to.default_content()
         target = buscar_campo_texto(dr)
 
-        if not target or not elemento_chat_abierto(target):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
+        if not target:
+            return False, "CAMPO_NO_LISTO"
 
         try:
             target.click()
@@ -591,6 +574,7 @@ def disparar_en_tab(dr, tab, msg):
             except:
                 pass
 
+        # Chequeo rápido antes de mandar ENTER por si justo entró reconexión o restricción
         est_antes = escanear_estado_tab(dr, tab["handle"])
         if est_antes == "RESTRINGIDO":
             tab["estado_chat"] = "RESTRINGIDO"
@@ -602,13 +586,13 @@ def disparar_en_tab(dr, tab, msg):
         dr.switch_to.window(tab["handle"])
         dr.switch_to.default_content()
         target = buscar_campo_texto(dr)
-        if not target or not elemento_chat_abierto(target):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
+        if not target:
+            return False, "CAMPO_PERDIDO"
 
         target.send_keys(Keys.ENTER)
         time.sleep(0.25)
 
+        # Chequeo post-envío: si no hay fallas ni reconexión, se confirma el disparo
         est_post = escanear_estado_tab(dr, tab["handle"])
         if est_post == "RESTRINGIDO":
             tab["estado_chat"] = "RESTRINGIDO"
@@ -616,12 +600,6 @@ def disparar_en_tab(dr, tab, msg):
         if est_post == "RECONECTANDO":
             tab["estado_chat"] = "RECONECTANDO"
             return False, "RECONECTANDO"
-
-        dr.switch_to.window(tab["handle"])
-        dr.switch_to.default_content()
-        if not buscar_campo_texto(dr):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
 
         tab["estado_chat"] = "OK"
         return True, "OK"
@@ -644,14 +622,13 @@ def run():
     historial_registros = cargar_historial()
 
     if not LINKS:
-        print("⚠️ [LITHIUMS1] No hay enlaces válidos en LINKS.", flush=True)
+        print("⚠️ [PLAY1] No hay enlaces válidos en LINKS.", flush=True)
         return
 
     while True:
         dr = None
         pid = None
 
-        estado = cargar_estado()
         if len(estado.get("usados_en_ciclo", [])) >= TOTAL_TEXTOS_COMPLETOS:
             reiniciar_ronda_desde_cero(estado)
 
@@ -662,7 +639,7 @@ def run():
             num_tabs = len(tabs)
 
             if num_tabs == 0:
-                print("⚠️ [LITHIUMS1] No se abrieron pestañas activas. Reintentando en 5s...", flush=True)
+                print("⚠️ [PLAY1] No se abrieron pestañas activas. Reintentando en 5s...", flush=True)
                 time.sleep(5)
                 continue
 
@@ -672,7 +649,7 @@ def run():
             }
 
             print(
-                f"\n🚀 [LITHIUMS1 HEADLESS] Tabs: {num_tabs} | Cooldown fijo: {COOLDOWN_FIJO:.1f}s | "
+                f"\n🚀 [PLAY1 5S LIMPIO] Tabs: {num_tabs} | Cooldown fijo: {COOLDOWN_FIJO:.1f}s | "
                 f"Pool unico: {len(estado['usados_en_ciclo'])}/{TOTAL_TEXTOS_COMPLETOS} "
                 f"(B1={TOTAL_TEXTOS_B1}, B2={TOTAL_TEXTOS_B2}) | Global: {estado['disparo_global']}",
                 flush=True
@@ -684,7 +661,7 @@ def run():
 
                 tabs_operativos = [t for t in tabs if t.get("estado_chat") != "RESTRINGIDO"]
                 if not tabs_operativos:
-                    print("🛑 [LITHIUMS1] Todos los tabs tienen chat restringido. Esperando 30s...", flush=True)
+                    print("🛑 [PLAY1] Todos los tabs tienen chat restringido. Esperando 30s...", flush=True)
                     time.sleep(30)
                     for t in tabs:
                         t["estado_chat"] = escanear_estado_tab(dr, t["handle"])
@@ -730,6 +707,7 @@ def run():
                             msg
                         )
 
+                        # Espera exacta de 5 segundos después de cada disparo para respetar respawm
                         proximo_disparo_por_tab[i] = time.time() + COOLDOWN_FIJO
 
                         print(
@@ -739,13 +717,7 @@ def run():
                             flush=True
                         )
                     else:
-                        if motivo == "CHAT_CERRADO":
-                            proximo_disparo_por_tab[i] = time.time() + PAUSA_CHAT_CERRADO
-                            print(
-                                f"    🔒 [{tab['label']}] Chat cerrado. Detenido hasta que vuelva a abrirse (texto NO gastado).",
-                                flush=True
-                            )
-                        elif motivo == "CHAT_RESTRINGIDO":
+                        if motivo == "CHAT_RESTRINGIDO":
                             proximo_disparo_por_tab[i] = time.time() + PAUSA_RESTRINGIDO
                             print(
                                 f"    🛑 [{tab['label']}] Chat restringido. Detenido en este tab sin gastar texto.",
@@ -776,14 +748,14 @@ def run():
                     time.sleep(0.1)
 
             print(
-                f"\n🧹 [LITHIUMS1 - LIMPIEZA TRAS {TOTAL_TEXTOS_COMPLETOS} TEXTOS REALES] Pool completado sin repetir. "
+                f"\n🧹 [PLAY1 - LIMPIEZA TRAS {TOTAL_TEXTOS_COMPLETOS} TEXTOS REALES] Pool completado sin repetir. "
                 f"Limpiando navegador, CPU y RAM para reiniciar desde cero...",
                 flush=True
             )
             reiniciar_ronda_desde_cero(estado)
 
         except Exception as e:
-            print(f"⚠️ [LITHIUMS1 HEADLESS] Error general de sesión: {e}. Reiniciando navegador limpio en 3s...", flush=True)
+            print(f"⚠️ [PLAY1 5S LIMPIO] Error general de sesión: {e}. Reiniciando navegador limpio en 3s...", flush=True)
             time.sleep(3)
         finally:
             try:
@@ -793,7 +765,7 @@ def run():
                 pass
             limpiar_especifico(pid)
             gc.collect()
-            print("🔄 [LITHIUMS1 HEADLESS] Limpieza completa ejecutada. Continuando operación...\n", flush=True)
+            print("🔄 [PLAY1 5S LIMPIO] Limpieza completa ejecutada. Continuando operación...\n", flush=True)
 
 if __name__ == "__main__":
     run()
