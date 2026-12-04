@@ -1,4 +1,3 @@
-$codigo = @'
 import time, os, json, psutil, gc, random
 from selenium import webdriver
 from selenium.webdriver.firefox.options import Options
@@ -11,7 +10,8 @@ from webdriver_manager.firefox import GeckoDriverManager
 # CONFIGURACIÓN DE LINKS (1, 2, 5 O LOS QUE NECESITES EN EL MISMO NAVEGADOR)
 # =========================================================================
 LINKS = [
-    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Phe9ifv5ot7erkqvm09n&balance=0&currency=PEN&userid=14579709&isMobile=false"
+    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Phe9ifv5ot7erkqvm09n&balance=0&currency=PEN&userid=14579709&isMobile=false",
+]
 LINKS = [link.strip() for link in LINKS if link and link.strip() and not link.strip().startswith("PEGA_AQUI_")]
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -492,7 +492,7 @@ def esperar_carga_tab(dr, handle, tab_label):
     return "OK" if buscar_campo_texto(dr) else "CERRADO"
 
 def abrir_todos_los_tabs_lado_a_lado(dr):
-    print(f"⏳ [PLAY1 HEADLESS] Abriendo {len(LINKS)} tabs lado a lado...", flush=True)
+    print(f"⏳ [LITHIUMS1 HEADLESS] Abriendo {len(LINKS)} tabs lado a lado...", flush=True)
     tabs_info = []
     for i, url in enumerate(LINKS):
         tab_label = extraer_tag_link(url, i)
@@ -644,7 +644,7 @@ def run():
     historial_registros = cargar_historial()
 
     if not LINKS:
-        print("⚠️ [PLAY1] No hay enlaces válidos en LINKS.", flush=True)
+        print("⚠️ [LITHIUMS1] No hay enlaces válidos en LINKS.", flush=True)
         return
 
     while True:
@@ -662,7 +662,7 @@ def run():
             num_tabs = len(tabs)
 
             if num_tabs == 0:
-                print("⚠️ [PLAY1] No se abrieron pestañas activas. Reintentando en 5s...", flush=True)
+                print("⚠️ [LITHIUMS1] No se abrieron pestañas activas. Reintentando en 5s...", flush=True)
                 time.sleep(5)
                 continue
 
@@ -672,7 +672,7 @@ def run():
             }
 
             print(
-                f"\n🚀 [PLAY1 HEADLESS] Tabs: {num_tabs} | Cooldown fijo: {COOLDOWN_FIJO:.1f}s | "
+                f"\n🚀 [LITHIUMS1 HEADLESS] Tabs: {num_tabs} | Cooldown fijo: {COOLDOWN_FIJO:.1f}s | "
                 f"Pool unico: {len(estado['usados_en_ciclo'])}/{TOTAL_TEXTOS_COMPLETOS} "
                 f"(B1={TOTAL_TEXTOS_B1}, B2={TOTAL_TEXTOS_B2}) | Global: {estado['disparo_global']}",
                 flush=True
@@ -684,7 +684,7 @@ def run():
 
                 tabs_operativos = [t for t in tabs if t.get("estado_chat") != "RESTRINGIDO"]
                 if not tabs_operativos:
-                    print("🛑 [PLAY1] Todos los tabs tienen chat restringido. Esperando 30s...", flush=True)
+                    print("🛑 [LITHIUMS1] Todos los tabs tienen chat restringido. Esperando 30s...", flush=True)
                     time.sleep(30)
                     for t in tabs:
                         t["estado_chat"] = escanear_estado_tab(dr, t["handle"])
@@ -776,14 +776,14 @@ def run():
                     time.sleep(0.1)
 
             print(
-                f"\n🧹 [PLAY1 - LIMPIEZA TRAS {TOTAL_TEXTOS_COMPLETOS} TEXTOS REALES] Pool completado sin repetir. "
+                f"\n🧹 [LITHIUMS1 - LIMPIEZA TRAS {TOTAL_TEXTOS_COMPLETOS} TEXTOS REALES] Pool completado sin repetir. "
                 f"Limpiando navegador, CPU y RAM para reiniciar desde cero...",
                 flush=True
             )
             reiniciar_ronda_desde_cero(estado)
 
         except Exception as e:
-            print(f"⚠️ [PLAY1 HEADLESS] Error general de sesión: {e}. Reiniciando navegador limpio en 3s...", flush=True)
+            print(f"⚠️ [LITHIUMS1 HEADLESS] Error general de sesión: {e}. Reiniciando navegador limpio en 3s...", flush=True)
             time.sleep(3)
         finally:
             try:
@@ -793,7 +793,7 @@ def run():
                 pass
             limpiar_especifico(pid)
             gc.collect()
-            print("🔄 [PLAY1 HEADLESS] Limpieza completa ejecutada. Continuando operación...\n", flush=True)
+            print("🔄 [LITHIUMS1 HEADLESS] Limpieza completa ejecutada. Continuando operación...\n", flush=True)
 
 if __name__ == "__main__":
     run()
