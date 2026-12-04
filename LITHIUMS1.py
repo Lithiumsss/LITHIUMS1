@@ -10,7 +10,7 @@ from webdriver_manager.firefox import GeckoDriverManager
 # CONFIGURACIÓN DE LINKS (1, 2, 5 O LOS QUE NECESITES EN EL MISMO NAVEGADOR)
 # =========================================================================
 LINKS = [
-    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Prvx99r1yx2qg3igdulk&balance=0&currency=PEN&userid=14579709&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Po48hbr3ysea3kfwvowt&balance=0&currency=PEN&userid=14579709&isMobile=false",
 ]
 LINKS = [link.strip() for link in LINKS if link and link.strip() and not link.strip().startswith("PEGA_AQUI_")]
 
