@@ -1,31 +1,39 @@
-import time, os, json, psutil, gc, random
+import gc
+import json
+import os
+import shutil
+import time
+import psutil
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
+from selenium.webdriver.common.by import By
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.firefox.service import Service
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 from webdriver_manager.firefox import GeckoDriverManager
 
 # =========================================================================
-# CONFIGURACIÓN DE LINKS (1, 2, 5 O LOS QUE NECESITES EN EL MISMO NAVEGADOR)
+# CONFIGURACIÓN DE LINKS (SOLO PRESENCIA EN CHAT, SIN ENVÍO DE MENSAJES)
 # =========================================================================
 LINKS = [
-    "https://casino.virtualsoft.tech/game/play/?gameid=70514&mode=real&provider=undefined&lan=es&partnerid=0&token=0P14627473Po48hbr3ysea3kfwvowt&balance=0&currency=PEN&userid=14579709&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981291Pje2uyhdd0t4iaoh3rja&balance=0&currency=USD&userid=14941269&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981298Pavke8o8ll2lyzdloe2t&balance=0&currency=USD&userid=14941276&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981304P3burpgubmtdssv102ka&balance=0&currency=USD&userid=14941282&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981309Pnzrkb5eh91mcvliay9d&balance=0&currency=USD&userid=14941287&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981314Phg5mu3xdxrp7pt1vb4m&balance=0&currency=USD&userid=14941292&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981317P7ecobffttnm8r9gutxl&balance=0&currency=USD&userid=14941295&isMobile=false",
+    "https://casino.virtualsoft.tech/game/play/?gameid=203831&mode=real&provider=undefined&lan=es&partnerid=8&token=0P14981323Pmmtkos3lh6qznwiv907&balance=0&currency=USD&userid=14941301&isMobile=false",
 ]
 LINKS = [link.strip() for link in LINKS if link and link.strip() and not link.strip().startswith("PEGA_AQUI_")]
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ESTADO_FILE = os.path.join(BASE_DIR, "estado_play1.json")
-HISTORIAL_FILE = os.path.join(BASE_DIR, "historial_enviados.json")
+REPORTE_FILE = os.path.join(BASE_DIR, "reporte_tabs.json")
 
-COOLDOWN_FIJO = 5.0
-PAUSA_RECONEXION = 10.0
-PAUSA_RESTRINGIDO = 45.0
-PAUSA_CHAT_CERRADO = 3.0
-MAX_FALLOS_POR_TAB = 3
-MAX_HISTORIAL_GUARDADO = 25000
+DURACION_SESION_SEGUNDOS = 3 * 60 * 60  # 3 horas
+INTERVALO_CHEQUEO_SEGUNDOS = 20.0
+PAUSA_RECARGA_TAB = 5.0
+MAX_FALLOS_ANTES_RECARGA = 3
 
-FRASES_CHAT_RESTRINGIDO = (
+FRASES_RESTRINGIDO = (
     "el acceso al chat está restringido",
     "el acceso al chat esta restringido",
     "chat está restringido",
@@ -44,190 +52,6 @@ FRASES_RECONECTANDO = (
     "desconectado",
 )
 
-# =========================================================================
-# BLOQUE 1 - TEXTOS REALES DEL INDEX.HTML (131 ÚNICOS)
-# =========================================================================
-BLOQUE_1_BASE = [
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😄😍😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😍😄😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😜😄😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😄😍😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😙😜😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😘😙😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎😍😃😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑🙂🔥",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😄😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😍😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😜😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😗😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😉😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🔥😎😌",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😌",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🤑😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💛😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💛😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💛😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💛😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😳",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💜😎😁",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😳",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💚😎😁",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😳",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💙😎😁",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎🎁😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😳",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👸😎😁",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😌",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😳",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎👑😎😁",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😄",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😍",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😜",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😃",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😘",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😝",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😀",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😚",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😛",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😊",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😗",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😉",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😙",
-    "Quieres ganar mas de 19OO in 45 minuts sin tener perdidas scribeme seguro abajo les dejo tlg ⚓AVIATORPKA⚓ estamos Disponibles🔥ven te esperamos💎💵😎😁"
-]
-
-BLOQUE_1_TEXTOS = list(dict.fromkeys(BLOQUE_1_BASE))
-
-# =========================================================================
-# BLOQUE 2 - TEXTOS REALES DEL INDEX.HTML (27 ÚNICOS)
-# =========================================================================
-BLOQUE_2_BASE = [
-    "15 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "15 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "15 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😕 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "15 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🙄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "15 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "25 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "25 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "25 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😕 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "25 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🙄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "25 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "26 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "26 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "26 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😕 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "26 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🙄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "26 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "27 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "27 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "27 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😕 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "27 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🙄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "27 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "28 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "28 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "28 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😕 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "28 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🙄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "28 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😄 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "29 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 🔥 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados",
-    "29 Quieres ganar mas de 4 m1l2nes in 45 minutos pide 1nf0 😧 𝟶𝟿𝟿 𝟾𝟽𝟷 𝟺𝟡 𝟹𝟸 o al tlg aviatorpka sin cobros adelantados"
-]
-
-BLOQUE_2_TEXTOS = list(dict.fromkeys(BLOQUE_2_BASE))
-
-POOL_VALIDO = set(BLOQUE_1_TEXTOS) | set(BLOQUE_2_TEXTOS)
-TOTAL_TEXTOS_B1 = len(BLOQUE_1_TEXTOS)
-TOTAL_TEXTOS_B2 = len(BLOQUE_2_TEXTOS)
-TOTAL_TEXTOS_COMPLETOS = len(POOL_VALIDO)
 
 def extraer_tag_link(url, idx):
     for param in ("userid=", "partnerid=", "gameid="):
@@ -236,570 +60,315 @@ def extraer_tag_link(url, idx):
             return f"TAB-{idx+1}({param.rstrip('=')}:{val})"
     return f"TAB-{idx+1}"
 
-def cargar_estado():
-    if os.path.exists(ESTADO_FILE):
-        try:
-            with open(ESTADO_FILE, "r", encoding="utf-8") as f:
-                d = json.load(f)
-                usados = [m for m in d.get("usados_en_ciclo", []) if isinstance(m, str) and m in POOL_VALIDO]
-                usados_limpios = list(dict.fromkeys(usados))
-                return {
-                    "disparo_global": int(d.get("disparo_global", 0)),
-                    "disparos_en_ciclo": len(usados_limpios),
-                    "usados_en_ciclo": usados_limpios,
-                    "ultimo_enviado": d.get("ultimo_enviado", ""),
-                    "stats_por_tab": d.get("stats_por_tab", {})
-                }
-        except:
-            pass
-    return {
-        "disparo_global": 0,
-        "disparos_en_ciclo": 0,
-        "usados_en_ciclo": [],
-        "ultimo_enviado": "",
-        "stats_por_tab": {}
-    }
 
-def guardar_estado(estado):
-    estado["disparos_en_ciclo"] = len(estado.get("usados_en_ciclo", []))
-    tmp_file = ESTADO_FILE + ".tmp"
-    try:
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(estado, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_file, ESTADO_FILE)
-    except:
-        try:
-            with open(ESTADO_FILE, "w", encoding="utf-8") as f:
-                json.dump(estado, f, ensure_ascii=False)
-        except:
-            pass
-
-def cargar_historial():
-    if os.path.exists(HISTORIAL_FILE):
-        try:
-            with open(HISTORIAL_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    return data[-MAX_HISTORIAL_GUARDADO:]
-        except:
-            pass
-    return []
-
-def registrar_disparo_en_historial(historial_lista, bloque_tag, tab_idx, tab_label, disparo_global, disparo_ciclo, msg):
-    historial_lista.append({
-        "n_global": disparo_global,
-        "n_ronda_compartida": disparo_ciclo,
-        "bloque": bloque_tag,
-        "tab_num": tab_idx + 1,
-        "tab_id": tab_label,
-        "hora": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "msg": msg
-    })
-    if len(historial_lista) > MAX_HISTORIAL_GUARDADO:
-        del historial_lista[:-MAX_HISTORIAL_GUARDADO]
-    tmp_hist = HISTORIAL_FILE + ".tmp"
-    try:
-        with open(tmp_hist, "w", encoding="utf-8") as f:
-            json.dump(historial_lista, f, ensure_ascii=False)
-        os.replace(tmp_hist, HISTORIAL_FILE)
-    except:
-        try:
-            with open(HISTORIAL_FILE, "w", encoding="utf-8") as f:
-                json.dump(historial_lista, f, ensure_ascii=False)
-        except:
-            pass
-
-def seleccionar_mensaje_salteado_sin_repetir(estado):
-    usados_set = set(estado.get("usados_en_ciclo", []))
-    if len(usados_set) >= TOTAL_TEXTOS_COMPLETOS:
-        return None, None
-
-    disp_b1 = [m for m in BLOQUE_1_TEXTOS if m not in usados_set]
-    disp_b2 = [m for m in BLOQUE_2_TEXTOS if m not in usados_set]
-
-    opciones_bloque = []
-    if disp_b1:
-        opciones_bloque.extend([("B1", disp_b1)] * 2)
-    if disp_b2:
-        opciones_bloque.extend([("B2", disp_b2)] * 3)
-
-    if not opciones_bloque:
-        return None, None
-
-    bloque_tag, pool_disp = random.choice(opciones_bloque)
-    candidatos = [m for m in pool_disp if m != estado.get("ultimo_enviado", "")] or pool_disp
-    msg = random.choice(candidatos)
-    return bloque_tag, msg
-
-def limpiar_especifico(pid):
-    try:
-        if pid:
-            p = psutil.Process(pid)
-            for hijo in p.children(recursive=True):
-                try:
-                    hijo.kill()
-                except:
-                    pass
-            try:
-                p.kill()
-            except:
-                pass
-    except:
-        pass
-    gc.collect()
-
-def limpiar_y_cerrar_sesion(dr, pid):
-    try:
-        if dr:
-            dr.quit()
-    except:
-        pass
-    limpiar_especifico(pid)
-    gc.collect()
-
-def iniciar():
+def iniciar_firefox():
     opt = Options()
     opt.add_argument("-headless")
     opt.set_preference("browser.cache.disk.enable", False)
     opt.set_preference("browser.cache.memory.enable", False)
+    opt.set_preference("browser.cache.offline.enable", False)
+    opt.set_preference("network.http.use-cache", False)
     opt.set_preference("permissions.default.image", 2)
-    driver = webdriver.Firefox(service=Service(GeckoDriverManager().install()), options=opt)
+
+    service = Service(GeckoDriverManager().install())
+    driver = webdriver.Firefox(service=service, options=opt)
     try:
         driver.set_window_size(1920, 1080)
-    except:
+    except WebDriverException:
         pass
     return driver
 
-def inspeccionar_estado_chat_en_contexto_actual(dr):
+
+def leer_texto_contexto(dr):
     try:
-        texto_cuerpo = ""
-        try:
-            cuerpo = dr.find_element(By.TAG_NAME, "body")
-            texto_cuerpo = (cuerpo.text or "").strip().lower()
-        except:
-            texto_cuerpo = ""
+        cuerpo = dr.find_element(By.TAG_NAME, "body")
+        return (cuerpo.text or "").strip().lower()
+    except WebDriverException:
+        return ""
 
-        for frase in FRASES_CHAT_RESTRINGIDO:
-            if frase in texto_cuerpo:
-                return "RESTRINGIDO"
 
-        for frase in FRASES_RECONECTANDO:
-            if frase in texto_cuerpo:
-                return "RECONECTANDO"
-
-        return "OK"
-    except:
-        return "RECONECTANDO"
-
-def escanear_estado_tab(dr, handle):
-    estado_detectado = "OK"
+def inspeccionar_estado_tab(dr, handle):
+    estado = "ACTIVO"
     try:
         dr.switch_to.window(handle)
         dr.switch_to.default_content()
 
-        est_root = inspeccionar_estado_chat_en_contexto_actual(dr)
-        if est_root == "RESTRINGIDO":
-            return "RESTRINGIDO"
-        if est_root == "RECONECTANDO":
-            estado_detectado = "RECONECTANDO"
+        texto_raiz = leer_texto_contexto(dr)
+        for frase in FRASES_RESTRINGIDO:
+            if frase in texto_raiz:
+                return "RESTRINGIDO"
+        for frase in FRASES_RECONECTANDO:
+            if frase in texto_raiz:
+                estado = "RECONECTANDO"
 
         iframes = dr.find_elements(By.TAG_NAME, "iframe")
         for frame in iframes:
             try:
                 dr.switch_to.frame(frame)
-                est_frame = inspeccionar_estado_chat_en_contexto_actual(dr)
-                if est_frame == "RESTRINGIDO":
-                    return "RESTRINGIDO"
-                if est_frame == "RECONECTANDO":
-                    estado_detectado = "RECONECTANDO"
+                texto_frame = leer_texto_contexto(dr)
+                for frase in FRASES_RESTRINGIDO:
+                    if frase in texto_frame:
+                        return "RESTRINGIDO"
+                for frase in FRASES_RECONECTANDO:
+                    if frase in texto_frame:
+                        estado = "RECONECTANDO"
                 dr.switch_to.default_content()
-            except:
+            except WebDriverException:
                 try:
                     dr.switch_to.default_content()
-                except:
+                except WebDriverException:
                     pass
-    except:
-        return "RECONECTANDO"
+
+        if not texto_raiz and not iframes:
+            return "SIN_CARGA"
+
+        return estado
+    except WebDriverException:
+        return "ERROR"
     finally:
         try:
             dr.switch_to.default_content()
-        except:
+        except WebDriverException:
             pass
-    return estado_detectado
 
-def elemento_chat_abierto(el):
-    try:
-        if not el.is_displayed() or not el.is_enabled():
-            return False
-        rect = el.rect
-        if not rect or rect.get("width", 0) <= 5 or rect.get("height", 0) <= 5:
-            return False
-        return True
-    except:
-        return False
 
-def buscar_campo_texto(dr):
-    try:
-        cajas = dr.find_elements(By.TAG_NAME, "textarea")
-        if not cajas:
-            cajas = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
-        for caja in cajas:
-            if elemento_chat_abierto(caja):
-                return caja
-
-        iframes = dr.find_elements(By.TAG_NAME, "iframe")
-        for frame in iframes:
-            try:
-                if not elemento_chat_abierto(frame):
-                    continue
-                dr.switch_to.frame(frame)
-                sub_cajas = dr.find_elements(By.TAG_NAME, "textarea")
-                if not sub_cajas:
-                    sub_cajas = dr.find_elements(By.CSS_SELECTOR, "input[type='text'], [contenteditable='true'], .chat-input, .message-input")
-                for caja in sub_cajas:
-                    if elemento_chat_abierto(caja):
-                        return caja
-                sub_caja = buscar_campo_texto(dr)
-                if sub_caja:
-                    return sub_caja
-                dr.switch_to.parent_frame()
-            except:
-                try:
-                    dr.switch_to.default_content()
-                except:
-                    pass
-    except:
-        pass
-    return None
-
-def esperar_carga_tab(dr, handle, tab_label):
-    dr.switch_to.window(handle)
-    intentos = 0
-    while intentos < 12:
-        est = escanear_estado_tab(dr, handle)
-        if est == "RESTRINGIDO":
-            print(f"    🛑 [{tab_label}] Chat restringido (<25PEN). No disparará en este tab.", flush=True)
-            return "RESTRINGIDO"
-        if est == "RECONECTANDO":
-            time.sleep(1.0)
-            intentos += 1
-            continue
-
-        dr.switch_to.default_content()
-        if buscar_campo_texto(dr):
-            print(f"    ✅ [{tab_label}] Chat abierto y listo.", flush=True)
-            return "OK"
-        time.sleep(0.8)
-        intentos += 1
-
-    est_final = escanear_estado_tab(dr, handle)
-    if est_final == "RESTRINGIDO":
-        return "RESTRINGIDO"
-    if est_final == "RECONECTANDO":
-        return "RECONECTANDO"
-    dr.switch_to.default_content()
-    return "OK" if buscar_campo_texto(dr) else "CERRADO"
-
-def abrir_todos_los_tabs_lado_a_lado(dr):
-    print(f"⏳ [LITHIUMS1 HEADLESS] Abriendo {len(LINKS)} tabs lado a lado...", flush=True)
-    tabs_info = []
+def abrir_tabs_uno_tras_otro(dr):
+    print(f"⏳ [LITHIUMS1 PRESENCIA] Abriendo {len(LINKS)} tabs uno tras otro (sin enviar mensajes)...", flush=True)
+    tabs = []
     for i, url in enumerate(LINKS):
-        tab_label = extraer_tag_link(url, i)
-        if i == 0:
-            dr.get(url)
+        tag = extraer_tag_link(url, i)
+        try:
+            if i == 0:
+                dr.get(url)
+            else:
+                dr.switch_to.window(dr.window_handles[-1])
+                dr.execute_script("window.open(arguments[0], '_blank');", url)
+                time.sleep(0.5)
+                dr.switch_to.window(dr.window_handles[-1])
+                dr.get(url)
+
+            time.sleep(1.5)
+            handle = dr.window_handles[-1]
+            estado_ini = inspeccionar_estado_tab(dr, handle)
+            trabaja = estado_ini in ("ACTIVO", "RESTRINGIDO")
+
+            tabs.append({
+                "idx": i,
+                "label": tag,
+                "url": url,
+                "handle": handle,
+                "estado": estado_ini,
+                "trabaja": trabaja,
+                "fallos": 0 if trabaja else 1,
+                "recargas": 0,
+                "ultimo_cambio": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            print(f"    • {tag} -> Estado inicial: {estado_ini} | Trabaja: {'SI' if trabaja else 'NO'}", flush=True)
+        except WebDriverException as e:
+            print(f"    ⚠️ {tag} -> Error al abrir: {e}", flush=True)
+            tabs.append({
+                "idx": i,
+                "label": tag,
+                "url": url,
+                "handle": None,
+                "estado": "ERROR",
+                "trabaja": False,
+                "fallos": 1,
+                "recargas": 0,
+                "ultimo_cambio": time.strftime("%Y-%m-%d %H:%M:%S"),
+            })
+        time.sleep(0.6)
+
+    return tabs
+
+
+def guardar_reporte_supervisor(tabs, inicio_ts, fin_ts=None, motivo_cierre="EN_CURSO"):
+    resumen_tabs = []
+    trabajan = []
+    no_trabajan = []
+
+    for t in tabs:
+        item = {
+            "tab_num": t["idx"] + 1,
+            "label": t["label"],
+            "estado_actual": t["estado"],
+            "trabaja": bool(t["trabaja"]),
+            "fallos": t["fallos"],
+            "recargas": t["recargas"],
+            "ultimo_cambio": t["ultimo_cambio"],
+            "url": t["url"],
+        }
+        resumen_tabs.append(item)
+        if t["trabaja"]:
+            trabajan.append(t["label"])
         else:
-            dr.execute_script("window.open(arguments[0], '_blank');", url)
-            time.sleep(0.4)
+            no_trabajan.append(t["label"])
 
-        current_handle = dr.window_handles[-1]
-        estado_ini = esperar_carga_tab(dr, current_handle, tab_label)
-        tabs_info.append({
-            "idx": i,
-            "label": tab_label,
-            "url": url,
-            "handle": current_handle,
-            "estado_chat": estado_ini,
-            "fallos": 0
-        })
-        time.sleep(0.4)
+    payload = {
+        "motivo": motivo_cierre,
+        "inicio": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(inicio_ts)),
+        "fin": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(fin_ts)) if fin_ts else None,
+        "duracion_objetivo_horas": DURACION_SESION_SEGUNDOS / 3600.0,
+        "total_tabs": len(tabs),
+        "total_trabajan": len(trabajan),
+        "total_no_trabajan": len(no_trabajan),
+        "tabs_que_trabajan": trabajan,
+        "tabs_que_no_trabajan": no_trabajan,
+        "detalle": resumen_tabs,
+    }
 
-    dr.switch_to.default_content()
-    return tabs_info
-
-def recargar_tab_individual(dr, tab):
+    tmp_file = REPORTE_FILE + ".tmp"
     try:
-        print(f"    🔄 [{tab['label']}] Recargando pestaña...", flush=True)
-        dr.switch_to.window(tab["handle"])
-        dr.switch_to.default_content()
-        dr.get(tab["url"])
-        est = esperar_carga_tab(dr, tab["handle"], tab["label"])
-        tab["estado_chat"] = est
-        tab["fallos"] = 0
-        return est == "OK"
-    except Exception as e:
-        print(f"    ⚠️ [{tab['label']}] Error al recargar tab: {e}", flush=True)
-        return False
-
-def leer_valor_campo(target):
-    try:
-        val = target.get_attribute("value")
-        if val is not None and str(val).strip():
-            return str(val)
-    except:
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_file, REPORTE_FILE)
+    except OSError:
         pass
+
+
+def matar_arbol_proceso(pid):
+    if not pid:
+        return
     try:
-        txt = target.text
-        if txt is not None and str(txt).strip():
-            return str(txt)
-    except:
-        pass
-    return ""
-
-def disparar_en_tab(dr, tab, msg):
-    if not isinstance(msg, str) or not msg.strip() or msg not in POOL_VALIDO:
-        return False, "TEXTO_INVALIDO"
-
-    try:
-        est_previo = escanear_estado_tab(dr, tab["handle"])
-        if est_previo == "RESTRINGIDO":
-            tab["estado_chat"] = "RESTRINGIDO"
-            return False, "CHAT_RESTRINGIDO"
-        if est_previo == "RECONECTANDO":
-            tab["estado_chat"] = "RECONECTANDO"
-            return False, "RECONECTANDO"
-
-        dr.switch_to.window(tab["handle"])
-        dr.switch_to.default_content()
-        target = buscar_campo_texto(dr)
-
-        if not target or not elemento_chat_abierto(target):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
-
-        try:
-            target.click()
-        except:
-            pass
-
-        try:
-            target.send_keys(Keys.CONTROL + "a")
-            target.send_keys(Keys.BACKSPACE)
-        except:
-            pass
-
-        target.send_keys(msg)
-
-        val_actual = leer_valor_campo(target)
-        if not val_actual or len(val_actual) < 10:
+        proc = psutil.Process(pid)
+        for hijo in proc.children(recursive=True):
             try:
-                dr.execute_script(
-                    "arguments[0].focus(); arguments[0].value = arguments[1]; arguments[0].dispatchEvent(new Event('input', {bubbles: true}));",
-                    target,
-                    msg
-                )
-            except:
+                hijo.kill()
+            except psutil.Error:
                 pass
-
-        est_antes = escanear_estado_tab(dr, tab["handle"])
-        if est_antes == "RESTRINGIDO":
-            tab["estado_chat"] = "RESTRINGIDO"
-            return False, "CHAT_RESTRINGIDO"
-        if est_antes == "RECONECTANDO":
-            tab["estado_chat"] = "RECONECTANDO"
-            return False, "RECONECTANDO"
-
-        dr.switch_to.window(tab["handle"])
-        dr.switch_to.default_content()
-        target = buscar_campo_texto(dr)
-        if not target or not elemento_chat_abierto(target):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
-
-        target.send_keys(Keys.ENTER)
-        time.sleep(0.25)
-
-        est_post = escanear_estado_tab(dr, tab["handle"])
-        if est_post == "RESTRINGIDO":
-            tab["estado_chat"] = "RESTRINGIDO"
-            return False, "CHAT_RESTRINGIDO"
-        if est_post == "RECONECTANDO":
-            tab["estado_chat"] = "RECONECTANDO"
-            return False, "RECONECTANDO"
-
-        dr.switch_to.window(tab["handle"])
-        dr.switch_to.default_content()
-        if not buscar_campo_texto(dr):
-            tab["estado_chat"] = "CERRADO"
-            return False, "CHAT_CERRADO"
-
-        tab["estado_chat"] = "OK"
-        return True, "OK"
-
-    except:
-        return False, "EXCEPCION_ENVIO"
-    finally:
         try:
-            dr.switch_to.default_content()
-        except:
+            proc.kill()
+        except psutil.Error:
             pass
+    except psutil.Error:
+        pass
 
-def reiniciar_ronda_desde_cero(estado):
-    estado["disparos_en_ciclo"] = 0
-    estado["usados_en_ciclo"] = []
-    guardar_estado(estado)
+
+def limpiar_cache_y_temporales():
+    # Limpia carpetas __pycache__ y archivos temporales (.tmp, .log) del proyecto sin borrar el reporte
+    for root, dirs, files in os.walk(BASE_DIR):
+        for d in list(dirs):
+            if d == "__pycache__":
+                shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+                dirs.remove(d)
+        for fname in files:
+            if fname.endswith((".tmp", ".log")) or fname.startswith("geckodriver"):
+                try:
+                    os.remove(os.path.join(root, fname))
+                except OSError:
+                    pass
+    gc.collect()
+
+
+def cerrar_todo_limpio(dr, pid):
+    try:
+        if dr:
+            dr.quit()
+    except WebDriverException:
+        pass
+    matar_arbol_proceso(pid)
+    limpiar_cache_y_temporales()
+
 
 def run():
-    estado = cargar_estado()
-    historial_registros = cargar_historial()
-
     if not LINKS:
-        print("⚠️ [LITHIUMS1] No hay enlaces válidos en LINKS.", flush=True)
+        print("⚠️ [LITHIUMS1 PRESENCIA] No hay enlaces configurados en LINKS.", flush=True)
         return
 
-    if len(estado.get("usados_en_ciclo", [])) >= TOTAL_TEXTOS_COMPLETOS:
-        reiniciar_ronda_desde_cero(estado)
-        limpiar_y_cerrar_sesion(None, None)
-        print(
-            f"✅ [LITHIUMS1] Pool de {TOTAL_TEXTOS_COMPLETOS} textos (B1+B2) ya estaba completado. "
-            f"Estado limpiado y proceso cerrado para el supervisor.",
-            flush=True
-        )
-        return
-
+    inicio_ts = time.time()
+    fin_objetivo_ts = inicio_ts + DURACION_SESION_SEGUNDOS
     dr = None
     pid = None
+    tabs = []
+    motivo = "COMPLETADO_3_HORAS"
 
     try:
-        dr = iniciar()
-        pid = dr.service.process.pid
-        tabs = abrir_todos_los_tabs_lado_a_lado(dr)
-        num_tabs = len(tabs)
+        dr = iniciar_firefox()
+        pid = dr.service.process.pid if dr.service and dr.service.process else None
 
-        if num_tabs == 0:
-            print("⚠️ [LITHIUMS1] No se abrieron pestañas activas. Cerrando limpio.", flush=True)
-            return
-
-        proximo_disparo_por_tab = {
-            i: time.time() + (i * 0.5)
-            for i in range(num_tabs)
-        }
+        tabs = abrir_tabs_uno_tras_otro(dr)
+        guardar_reporte_supervisor(tabs, inicio_ts, motivo_cierre="INICIADO")
 
         print(
-            f"\n🚀 [LITHIUMS1 HEADLESS] Tabs: {num_tabs} | Cooldown fijo: {COOLDOWN_FIJO:.1f}s | "
-            f"Pool unico: {len(estado['usados_en_ciclo'])}/{TOTAL_TEXTOS_COMPLETOS} "
-            f"(B1={TOTAL_TEXTOS_B1}, B2={TOTAL_TEXTOS_B2}) | Global: {estado['disparo_global']}",
-            flush=True
+            f"🟢 [LITHIUMS1 PRESENCIA] Tabs abiertos y permaneciendo activos por 3 horas "
+            f"(fin estimado: {time.strftime('%H:%M:%S', time.localtime(fin_objetivo_ts))}). Cero mensajes.",
+            flush=True,
         )
 
-        while len(estado["usados_en_ciclo"]) < TOTAL_TEXTOS_COMPLETOS:
-            ahora = time.time()
-            disparo_en_esta_vuelta = False
+        while time.time() < fin_objetivo_ts:
+            restante = fin_objetivo_ts - time.time()
+            dormir = min(INTERVALO_CHEQUEO_SEGUNDOS, max(0.5, restante))
+            time.sleep(dormir)
 
-            tabs_operativos = [t for t in tabs if t.get("estado_chat") != "RESTRINGIDO"]
-            if not tabs_operativos:
-                print("🛑 [LITHIUMS1] Todos los tabs tienen chat restringido. Esperando 30s...", flush=True)
-                time.sleep(30)
-                for t in tabs:
-                    t["estado_chat"] = escanear_estado_tab(dr, t["handle"])
-                continue
+            if time.time() >= fin_objetivo_ts:
+                break
 
-            for i in range(num_tabs):
-                if len(estado["usados_en_ciclo"]) >= TOTAL_TEXTOS_COMPLETOS:
+            for t in tabs:
+                if time.time() >= fin_objetivo_ts:
                     break
 
-                tab = tabs[i]
-                if ahora < proximo_disparo_por_tab[i]:
-                    continue
-
-                if tab.get("estado_chat") == "RESTRINGIDO":
-                    proximo_disparo_por_tab[i] = time.time() + PAUSA_RESTRINGIDO
-                    continue
-
-                bloque_tag, msg = seleccionar_mensaje_salteado_sin_repetir(estado)
-                if not msg:
-                    break
-
-                enviado_ok, motivo = disparar_en_tab(dr, tab, msg)
-
-                if enviado_ok:
-                    tab["fallos"] = 0
-                    estado["usados_en_ciclo"].append(msg)
-                    estado["disparos_en_ciclo"] = len(estado["usados_en_ciclo"])
-                    estado["disparo_global"] += 1
-                    estado["ultimo_enviado"] = msg
-
-                    tab_key = tab["label"]
-                    estado["stats_por_tab"][tab_key] = int(estado["stats_por_tab"].get(tab_key, 0)) + 1
-                    disparo_en_esta_vuelta = True
-
-                    guardar_estado(estado)
-                    registrar_disparo_en_historial(
-                        historial_registros,
-                        bloque_tag,
-                        i,
-                        tab_key,
-                        estado["disparo_global"],
-                        estado["disparos_en_ciclo"],
-                        msg
-                    )
-
-                    proximo_disparo_por_tab[i] = time.time() + COOLDOWN_FIJO
-
-                    print(
-                        f"    ⚡ [{tab_key} | {bloque_tag}] Enviado (tab_total={estado['stats_por_tab'][tab_key]} | espera={COOLDOWN_FIJO:.1f}s) | "
-                        f"Pool: {estado['disparos_en_ciclo']}/{TOTAL_TEXTOS_COMPLETOS} | "
-                        f"Global: {estado['disparo_global']}",
-                        flush=True
-                    )
+                if not t["handle"] or t["handle"] not in dr.window_handles:
+                    t["estado"] = "CERRADO"
+                    t["trabaja"] = False
+                    t["fallos"] += 1
                 else:
-                    if motivo == "CHAT_CERRADO":
-                        proximo_disparo_por_tab[i] = time.time() + PAUSA_CHAT_CERRADO
-                        print(
-                            f"    🔒 [{tab['label']}] Chat cerrado. Detenido hasta que vuelva a abrirse (texto NO gastado).",
-                            flush=True
-                        )
-                    elif motivo == "CHAT_RESTRINGIDO":
-                        proximo_disparo_por_tab[i] = time.time() + PAUSA_RESTRINGIDO
-                        print(
-                            f"    🛑 [{tab['label']}] Chat restringido. Detenido en este tab sin gastar texto.",
-                            flush=True
-                        )
-                    elif motivo == "RECONECTANDO":
-                        tab["fallos"] += 1
-                        proximo_disparo_por_tab[i] = time.time() + PAUSA_RECONEXION
-                        print(
-                            f"    🔄 [{tab['label']}] RECONECTANDO detectado. Disparo detenido y texto NO gastado.",
-                            flush=True
-                        )
-                        if tab["fallos"] >= MAX_FALLOS_POR_TAB:
-                            recargar_tab_individual(dr, tab)
-                            proximo_disparo_por_tab[i] = time.time() + 2.0
+                    nuevo_estado = inspeccionar_estado_tab(dr, t["handle"])
+                    if nuevo_estado != t["estado"]:
+                        t["estado"] = nuevo_estado
+                        t["ultimo_cambio"] = time.strftime("%Y-%m-%d %H:%M:%S")
+
+                    if nuevo_estado in ("ACTIVO", "RESTRINGIDO"):
+                        t["trabaja"] = True
+                        t["fallos"] = 0
                     else:
-                        tab["fallos"] += 1
-                        proximo_disparo_por_tab[i] = time.time() + 2.5
-                        print(
-                            f"    ⚠️ [{tab['label']}] Falla detectada ({motivo}). Texto NO gastado.",
-                            flush=True
-                        )
-                        if tab["fallos"] >= MAX_FALLOS_POR_TAB:
-                            recargar_tab_individual(dr, tab)
-                            proximo_disparo_por_tab[i] = time.time() + 2.0
+                        t["trabaja"] = False
+                        t["fallos"] += 1
 
-            if not disparo_en_esta_vuelta:
-                time.sleep(0.1)
+                if not t["trabaja"] and t["fallos"] >= MAX_FALLOS_ANTES_RECARGA:
+                    try:
+                        print(f"    🔄 [{t['label']}] Estado {t['estado']} -> Recargando tab...", flush=True)
+                        if t["handle"] and t["handle"] in dr.window_handles:
+                            dr.switch_to.window(t["handle"])
+                            dr.get(t["url"])
+                        else:
+                            dr.switch_to.window(dr.window_handles[-1])
+                            dr.execute_script("window.open(arguments[0], '_blank');", t["url"])
+                            time.sleep(0.5)
+                            t["handle"] = dr.window_handles[-1]
+                            dr.switch_to.window(t["handle"])
+                            dr.get(t["url"])
 
-        print(
-            f"\n🧹 [LITHIUMS1 - LIMPIEZA TRAS {TOTAL_TEXTOS_COMPLETOS} TEXTOS REALES] Bloque 1 y Bloque 2 completados. "
-            f"Limpiando y cerrando proceso para el supervisor...",
-            flush=True
-        )
-        reiniciar_ronda_desde_cero(estado)
+                        time.sleep(PAUSA_RECARGA_TAB)
+                        t["recargas"] += 1
+                        est_post = inspeccionar_estado_tab(dr, t["handle"])
+                        t["estado"] = est_post
+                        t["trabaja"] = est_post in ("ACTIVO", "RESTRINGIDO")
+                        t["ultimo_cambio"] = time.strftime("%Y-%m-%d %H:%M:%S")
+                        if t["trabaja"]:
+                            t["fallos"] = 0
+                    except WebDriverException:
+                        t["estado"] = "ERROR"
+                        t["trabaja"] = False
+
+            guardar_reporte_supervisor(tabs, inicio_ts, motivo_cierre="MONITOREANDO")
+            activos_cnt = sum(1 for x in tabs if x["trabaja"])
+            mins_rest = max(0.0, (fin_objetivo_ts - time.time()) / 60.0)
+            print(
+                f"📡 [LITHIUMS1] Trabajando: {activos_cnt}/{len(tabs)} tabs | "
+                f"Restante: {mins_rest:.1f} min | Sin envío de mensajes",
+                flush=True,
+            )
 
     except Exception as e:
-        print(f"⚠️ [LITHIUMS1 HEADLESS] Error de sesión: {e}. Limpiando y cerrando...", flush=True)
+        motivo = f"ERROR_SESION: {e}"
+        print(f"⚠️ [LITHIUMS1 PRESENCIA] Error: {e}", flush=True)
     finally:
-        limpiar_y_cerrar_sesion(dr, pid)
-        print("🔒 [LITHIUMS1 HEADLESS] Limpieza completa y proceso cerrado.", flush=True)
+        fin_real = time.time()
+        if tabs:
+            guardar_reporte_supervisor(tabs, inicio_ts, fin_ts=fin_real, motivo_cierre=motivo)
+        cerrar_todo_limpio(dr, pid)
+        print("🧹 [LITHIUMS1 PRESENCIA] 3 horas cumplidas, caché limpiada y listo para tu supervisor.", flush=True)
+
 
 if __name__ == "__main__":
     run()
